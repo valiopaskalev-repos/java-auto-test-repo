@@ -99,6 +99,7 @@ public class PriceCalculatorTest {
     }
 
     //Начало на тестове от домашната
+    //1ва
     @Test
     @DisplayName("Тестваме дали хръвля грешка, ако ролята е null")
     void testThatRoleIsRequired(){
@@ -113,6 +114,7 @@ public class PriceCalculatorTest {
         assertEquals("Role is required", exception.getMessage());
     }
 
+    //2ра
     @ParameterizedTest
     @CsvSource({
             "STUDENT, 2_000_000, 360.00",

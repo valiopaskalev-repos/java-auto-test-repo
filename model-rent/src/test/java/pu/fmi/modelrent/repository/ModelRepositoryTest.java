@@ -45,4 +45,24 @@ public class ModelRepositoryTest {
         assertNotEquals("maritsa-small-1", maritsaSmallTwo.getName());
         assertEquals("maritsa-small-2", maritsaSmallTwo.getName());
     }
+
+    //Начало на тестове от домашната
+    //3та
+    @Test
+    void testThatAllSmallAreNotAvailable(){
+        AiModel maritsaSmallOne =
+                modelRepository.findByName("maritsa-small-1");
+
+        AiModel maritsaSmallTwo =
+                modelRepository.findByName("maritsa-small-2");
+
+        maritsaSmallOne.setBusy(true);
+        maritsaSmallTwo.setBusy(true);
+
+        var freeModel =
+                modelRepository.findFreeBySize(ModelSize.SMALL);
+
+        assertNull(freeModel);
+    }
+
 }

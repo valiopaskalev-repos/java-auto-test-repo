@@ -73,4 +73,26 @@ public class JobServiceTest {
                 exception.getMessage()
         );
     }
+
+    //4та
+    @Test
+    void testThatExceptionIfMonthlyQuotaIsExceeded(){
+
+        Client client = new Client("Valentin", Role.STUDENT);
+        client.addUsedTokens(150_000);
+
+
+        Executable task = () -> jobService.submitJob(
+                client,
+                "maritsa-small-1",
+                60_000
+        );
+
+        ModelRentException exception = assertThrowsExactly(
+                ModelRentException.class,
+                task
+        );
+
+        assertEquals("Monthly quota exceeded", exception.getMessage());
+    }
 }
