@@ -95,4 +95,19 @@ public class PriceCalculatorTest {
 
         assertEquals("Model is required", exception.getMessage());
     }
+
+    //Начало на тестове от домашната
+    @Test
+    @DisplayName("Тестваме дали хръвля грешка, ако ролята е null")
+    void testThatRoleIsRequired(){
+
+        ModelRentException exception = assertThrows(ModelRentException.class,
+                () -> priceCalculator.calculate(
+                        model,
+                        10_000,
+                        null)
+                );
+
+        assertEquals("Role is required", exception.getMessage());
+    }
 }
