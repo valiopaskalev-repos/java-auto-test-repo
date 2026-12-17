@@ -6,13 +6,16 @@ import net.bytebuddy.matcher.StringMatcher;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import pu.fmi.modelrent.exception.ModelRentException;
 import pu.fmi.modelrent.external.BillingService;
 import pu.fmi.modelrent.external.NotificationService;
+import pu.fmi.modelrent.external.PaymentDeclinedException;
 import pu.fmi.modelrent.model.Client;
 import pu.fmi.modelrent.model.Job;
 import pu.fmi.modelrent.model.enums.JobStatus;
 import pu.fmi.modelrent.model.enums.Role;
 import pu.fmi.modelrent.repository.ModelRepository;
+import pu.fmi.modelrent.repository.ModelRepositoryTest;
 import pu.fmi.modelrent.service.JobService;
 import pu.fmi.modelrent.service.PriceCalculator;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,23 +62,6 @@ class JobServiceTicketsTest {
   //     напишете отговора като коментар над вашия тест от 1б.
 
 
-  @RepeatedTest(value = 50, name = "Опит {currentRepetition} от {totalRepetitions}")
-  @Execution(ExecutionMode.CONCURRENT)
-  void completeJobTest() {
-    JobService jobService =
-            new JobService(
-                    new ModelRepository(),
-                    new PriceCalculator(),
-                    new NotificationService(),
-                    new BillingService());
-    Client ana = new Client("Ана", Role.STUDENT);
-    Job job = jobService.submitJob(ana, "maritsa-small-1", 10_000);
-    jobService.startJob(job.getId());
-
-    jobService.completeJob(job.getId());
-
-    assertThat(job.getStatus()).isEqualTo(JobStatus.COMPLETED);
-  }
 
   /*
    * От всички 50 изпълнения 5 се провалиха с грешка "Payment declined".
@@ -86,7 +72,7 @@ class JobServiceTicketsTest {
    */
 
   // 1б. Вашият тест: бърз и винаги с един и същ резултат.
-  @Test
+  @RepeatedTest(50)
   void testThatJobIsCompletedSuccessfully(){
     Client ana = new Client("Ана", Role.STUDENT);
 
@@ -103,14 +89,36 @@ class JobServiceTicketsTest {
 
     assertThat(job.getClient().getUsedTokensThisMonth()).isEqualTo(10_000L);
     verify(billingService, times(1)).charge(ana, job.getPrice());
-    verifyNoMoreInteractions();
+    verifyNoMoreInteractions(billingService);
 
-    verify(notificationService).send(ana, "Job #1 is completed");
+    verify(notificationService).send(ana, "Job #1 completed");
   }
 
   // ==================== Част 2. Пощенската кутия: основателно или не? ====================
 
-  // Тикет #101
+  // Тикет #101: НЕОСНОВАТЕЛНО - задачата остава RUNNING и моделът е зает, но токени не се изразходват и имейл не се изпраша
+  @Test
+  void testThatPaymentIsDeclined(){
+    Client ana = spy(new Client("Ана", Role.STUDENT));
+    Job job = jobService.submitJob(ana, "maritsa-small-1", 10_000);
+    jobService.startJob(job.getId());
+
+    doThrow(new PaymentDeclinedException("Card declined"))
+            .when(billingService)
+            .charge(ana, job.getPrice());
+
+    assertThatThrownBy(() -> jobService.completeJob(job.getId()))
+            .isExactlyInstanceOf(ModelRentException.class)
+            .hasMessage("Payment declined");
+
+    assertThat(job.getStatus()).isEqualTo(JobStatus.RUNNING);
+    assertThat(job.getModel().isBusy()).isTrue();
+    assertThat(ana.getUsedTokensThisMonth()).isZero();
+
+    verify(billingService).charge(ana, job.getPrice());
+    verify(ana, never()).addUsedTokens(anyLong());
+    verifyNoInteractions(notificationService);
+  }
 
   // Тикет #102
 
