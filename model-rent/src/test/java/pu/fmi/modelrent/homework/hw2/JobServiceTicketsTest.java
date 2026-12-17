@@ -120,11 +120,139 @@ class JobServiceTicketsTest {
     verifyNoInteractions(notificationService);
   }
 
-  // Тикет #102
+  // Тикет #102: НЕОСНОВАТЕЛНО - задачата е безплатна и няма опит за плащане.
+  @Test
+  void testThatFreeJobDoesNotChargeClient() {
+    Client maria = new Client("Мария", Role.PHD);
 
-  // Тикет #103
+    Job job = jobService.submitJob(
+            maria,
+            "maritsa-small-1",
+            1
+    );
 
-  // Тикет #104
+    jobService.startJob(job.getId());
 
-  // Тикет #105
+    assertThat(job.getPrice()).isEqualByComparingTo("0.00");
+
+
+    jobService.completeJob(job.getId());
+
+
+    verify(billingService, never()).charge(any(), any());
+
+    assertThat(job.getStatus()).isEqualTo(JobStatus.COMPLETED);
+
+    verify(notificationService).send(maria, "Job #1 completed");
+  }
+
+
+  // Тикет #103: НЕОСНОВАТЕЛНО - задачата е приключена успешно и клиентът е таксуван въпреки неуспешното изпращане на имейл.
+  @Test
+  void testThatJobIsCompletedWhenNotificationFails() {
+
+
+    Client georgi = new Client("Георги", Role.PARTNER);
+
+    Job job = jobService.submitJob(
+            georgi,
+            "maritsa-small-1",
+            10_000
+    );
+
+    jobService.startJob(job.getId());
+
+    doThrow(new RuntimeException("Email server is down"))
+            .when(notificationService)
+            .send(georgi, "Job #1 completed");
+
+    assertThatNoException().isThrownBy(
+            () -> jobService.completeJob(job.getId())
+    );
+
+
+    assertThat(job.getStatus()).isEqualTo(JobStatus.COMPLETED);
+    assertThat(job.getModel().isBusy()).isFalse();
+    assertThat(georgi.getUsedTokensThisMonth()).isEqualTo(10_000L);
+    assertThat(job.getPrice()).isEqualByComparingTo("1.00");
+
+    verify(billingService).charge(georgi, job.getPrice());
+    verify(notificationService).send(georgi, "Job #1 completed");
+  }
+
+  // Тикет #104: НЕОСНОВАТЕЛНО - направени са два опита за плащане, но само вторият е успешен и токените са отчетени веднъж.
+  @Test
+  void testThatSecondPaymentAttemptIsSuccessful() {
+
+    // Arrange
+    Client ana = spy(new Client("Ана", Role.STUDENT));
+
+    Job job = jobService.submitJob(
+            ana,
+            "maritsa-small-1",
+            10_000
+    );
+
+    jobService.startJob(job.getId());
+
+    doThrow(new PaymentDeclinedException("Card declined"))
+            .doNothing()
+            .when(billingService)
+            .charge(ana, job.getPrice());
+
+    // First attempt
+    assertThatThrownBy(() -> jobService.completeJob(job.getId()))
+            .isExactlyInstanceOf(ModelRentException.class)
+            .hasMessage("Payment declined");
+
+    assertThat(job.getStatus()).isEqualTo(JobStatus.RUNNING);
+    assertThat(job.getModel().isBusy()).isTrue();
+    assertThat(ana.getUsedTokensThisMonth()).isZero();
+
+    verify(ana, never()).addUsedTokens(anyLong());
+    verifyNoInteractions(notificationService);
+
+    // Second attempt
+    jobService.completeJob(job.getId());
+
+    // Assert
+    assertThat(job.getStatus()).isEqualTo(JobStatus.COMPLETED);
+    assertThat(job.getModel().isBusy()).isFalse();
+    assertThat(ana.getUsedTokensThisMonth()).isEqualTo(10_000L);
+
+    verify(billingService, times(2)).charge(ana, job.getPrice());
+    verify(ana, times(1)).addUsedTokens(10_000L);
+    verify(notificationService, times(1)).send(ana, "Job #1 completed");
+
+    verifyNoMoreInteractions(billingService, notificationService);
+  }
+
+
+  // Тикет #105: ОСНОВАТЕЛНО - въпреки че задачата е безплатна, използваният токен се отчита към месечната квота.
+  @Test
+  void testThatFreeJobStillIncreasesUsedTokens() {
+
+    // Arrange
+    Client maria = new Client("Мария", Role.PHD);
+
+    Job job = jobService.submitJob(
+            maria,
+            "maritsa-small-1",
+            1
+    );
+
+    jobService.startJob(job.getId());
+
+    assertThat(job.getPrice()).isEqualByComparingTo("0.00");
+    assertThat(maria.getUsedTokensThisMonth()).isZero();
+
+    // Act
+    jobService.completeJob(job.getId());
+
+    // Assert
+    assertThat(job.getStatus()).isEqualTo(JobStatus.COMPLETED);
+    assertThat(maria.getUsedTokensThisMonth()).isEqualTo(1L);
+
+    verifyNoInteractions(billingService);
+  }
 }
