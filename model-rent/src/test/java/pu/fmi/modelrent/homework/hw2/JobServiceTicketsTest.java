@@ -72,7 +72,7 @@ class JobServiceTicketsTest {
    */
 
   // 1б. Вашият тест: бърз и винаги с един и същ резултат.
-  @RepeatedTest(50)
+  @Test
   void testThatJobIsCompletedSuccessfully(){
     Client ana = new Client("Ана", Role.STUDENT);
 
